@@ -1,6 +1,12 @@
 'use client';
 import { EmptyState, Loading, Modal, StatusBadge } from '@/components/ui';
-import { useParams, usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useInvoiceSync } from '../hooks/use-invoice-sync';
+import {
+  InvoiceSyncActions,
+  InvoiceSyncConfirmation,
+  InvoiceSyncStatus,
+} from './invoice-sync-controls';
 import { invoiceBatchPath, invoiceHistoryPath, invoiceUploadPath } from '../../routes';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -85,6 +91,7 @@ export function ImportsView({
   onConfigure?: () => void;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const pathname = usePathname();
   const { batchId: routeBatchId } = useParams<{ batchId?: string }>();
   const [uploadState, setUploadState] = useState<
@@ -108,6 +115,35 @@ export function ImportsView({
   const [busy, setBusy] = useState(false);
   const [reparseFileId, setReparseFileId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const invoiceSync = useInvoiceSync({
+    batch,
+    setBusy,
+    onError: setError,
+    onUpdated: (next) => {
+      adopt(next);
+      invalidateHistory();
+    },
+  });
+  const requestedRow = searchParams.get('row');
+  const pendingRowFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!batch || !requestedRow) return;
+    const index = batch.rows.findIndex((row) => row.id === requestedRow);
+    if (index < 0) return;
+    pendingRowFocus.current = requestedRow;
+    setPage(Math.floor(index / pageSize) + 1);
+  }, [batch?.id, requestedRow, pageSize]);
+  useEffect(() => {
+    if (!pendingRowFocus.current) return;
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(`invoice-row-${pendingRowFocus.current}`);
+      if (!element) return;
+      pendingRowFocus.current = null;
+      element?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      element?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [batch?.id, requestedRow, pageSize, page]);
   const screen = routeBatchId || pathname === invoiceUploadPath ? 'workflow' : 'history';
   const [historyRevision, setHistoryRevision] = useState(0);
   const [historyFilters, setHistoryFilters] = useState<ImportHistoryFilters>({
@@ -460,13 +496,54 @@ export function ImportsView({
                 <Button
                   disabled={busy}
                   variant="outline"
-                  onClick={() => action(async () => adopt(await getBatch(batch.id)))}
+                  onClick={() =>
+                    batch.rows.some((row) => row.canSyncAccurate)
+                      ? void invoiceSync.check(batch.rows)
+                      : void action(async () => adopt(await getBatch(batch.id)))
+                  }
                 >
-                  <RefreshCw data-icon="inline-start" /> Refresh preview
+                  <RefreshCw
+                    data-icon="inline-start"
+                    className={cn(
+                      invoiceSync.progress && 'animate-spin motion-reduce:animate-none',
+                    )}
+                  />
+                  {invoiceSync.progress
+                    ? `Sync ${invoiceSync.progress.done}/${invoiceSync.progress.total}`
+                    : batch.rows.some((row) => row.canSyncAccurate)
+                      ? 'Sync Accurate'
+                      : 'Refresh preview'}
                 </Button>
               </>
             )}
           </div>
+          {invoiceSync.progress && (
+            <Alert variant="info" role="status" className="mb-4">
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Memeriksa faktur{' '}
+                  {Math.min(invoiceSync.progress.done + 1, invoiceSync.progress.total)} dari{' '}
+                  {invoiceSync.progress.total} di Accurate. Faktur tidak dikirim ulang oleh Sync.
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={invoiceSync.progress.stopping}
+                  onClick={invoiceSync.cancel}
+                >
+                  {invoiceSync.progress.stopping
+                    ? 'Menunggu pemeriksaan terakhir…'
+                    : 'Hentikan Sync'}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+          {invoiceSync.summary && (
+            <Alert variant="info" role="status" className="mb-4">
+              <AlertDescription>{invoiceSync.summary}</AlertDescription>
+            </Alert>
+          )}
           {!batch ? (
             <Card className="panel overflow-hidden import-upload-panel">
               <CardHeader className="panel-head gap-4 px-6 py-5 mobile:px-4">
@@ -887,7 +964,12 @@ export function ImportsView({
                       </TableHeader>
                       <TableBody>
                         {visibleRows.map((row) => (
-                          <TableRow key={row.id}>
+                          <TableRow
+                            key={row.id}
+                            id={`invoice-row-${row.id}`}
+                            tabIndex={-1}
+                            className={cn(requestedRow === row.id && 'bg-muted/50')}
+                          >
                             <TableCell>
                               <Button
                                 type="button"
@@ -972,7 +1054,9 @@ export function ImportsView({
                               )}
                             </TableCell>
                             <TableCell>
-                              {row.invoiceId || row.syncStatus ? (
+                              {row.accurateSync ? (
+                                <InvoiceSyncStatus row={row} />
+                              ) : row.invoiceId || row.syncStatus ? (
                                 <StatusBadge status={row.syncStatus ?? 'PROCESSING'} />
                               ) : row.errors.length || row.status === 'CONFLICT' ? (
                                 <div className="flex max-w-64 flex-col items-start gap-1">
@@ -1009,15 +1093,19 @@ export function ImportsView({
                               )}
                             </TableCell>
                             <TableCell>
-                              <Button
-                                className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"
-                                onClick={() => openDetail(row)}
-                                aria-label={`Periksa ${row.candidate.number || 'file'}`}
-                                variant="ghost"
-                                size="icon"
-                              >
-                                <Eye size={17} data-icon="inline-start" />
-                              </Button>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <InvoiceSyncActions row={row} busy={busy} sync={invoiceSync} />
+                                <Button
+                                  disabled={busy}
+                                  className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"
+                                  onClick={() => openDetail(row)}
+                                  aria-label={`Periksa ${row.candidate.number || 'file'}`}
+                                  variant="ghost"
+                                  size="icon"
+                                >
+                                  <Eye size={17} data-icon="inline-start" />
+                                </Button>
+                              </div>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -1897,6 +1985,7 @@ export function ImportsView({
           )}
         </Modal>
       )}
+      <InvoiceSyncConfirmation sync={invoiceSync} busy={busy} />
     </div>
   );
 }

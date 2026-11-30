@@ -250,5 +250,5 @@ export async function workspaceRoutingApi(
     if (path === '/jobs' || path === '/users') return json([]);
     return json({ error: 'Fixture record unavailable.' }, 404);
   });
-  return { actor, state, batch, reads, completedReads, writes, errors };
+  return { actor, state, batch, detail, reads, completedReads, writes, errors };
 }

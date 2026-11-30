@@ -765,7 +765,7 @@ test('a balance lookup error allows mapping and draft entry, but keeps delivery 
   await page.goto('/');
   await page.getByRole('link', { name: 'Penerimaan Penjualan (Receipt)', exact: true }).click();
   await page.getByRole('button', { name: 'Review', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Pengiriman menunggu' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Draft tetap tersimpan' })).toBeVisible();
   await expect(page.getByLabel('Bank dan metode pembayaran', { exact: true })).toBeEnabled();
   await selectOption(page.getByLabel('Bank dan metode pembayaran', { exact: true }), mappingId);
   await page.getByLabel('Referensi pembayaran', { exact: true }).fill('REFERENCE-WAITING-BALANCE');
@@ -775,7 +775,7 @@ test('a balance lookup error allows mapping and draft entry, but keeps delivery 
   await expect(page.getByRole('button', { name: 'Kirim ke Accurate', exact: true })).toBeDisabled();
   expect(fixture.state().remoteSubmits).toBe(0);
   fixture.restoreBalance();
-  await page.getByRole('button', { name: 'Periksa ulang saldo', exact: true }).click();
+  await page.getByRole('button', { name: 'Periksa kembali sisa tagihan', exact: true }).click();
   await expect(page.getByText('Sisa tagihan Accurate', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Referensi pembayaran', { exact: true })).toHaveValue(
     'REFERENCE-WAITING-BALANCE',
