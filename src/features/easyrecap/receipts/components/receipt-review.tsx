@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { invoiceBatchPath } from '../../routes';
 import { usePolledResource } from '@/hooks/use-polled-resource';
 import { format, parseISO } from 'date-fns';
 import { id as locale } from 'date-fns/locale';
@@ -99,6 +101,7 @@ function Form({
   onReceipt: (id: string, focusPayment?: boolean) => void;
 }) {
   const { draft, source, invoice, configuration } = data;
+  const router = useRouter();
   const simulation = draft.mode === 'simulation';
   const [mappingId, setMappingId] = useState(draft.mappingId ?? '');
   const [paymentDate, setPaymentDate] = useState(draft.paymentDate);
@@ -399,19 +402,37 @@ function Form({
                     <Alert variant="info" role="status">
                       <Info aria-hidden="true" />
                       <AlertDescription className="flex-col">
-                        <p>
-                          {data.delivery.message} Draft tetap dapat dilengkapi. Pengiriman menunggu
-                          sisa tagihan terverifikasi.
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void run()}
-                        >
-                          Periksa ulang saldo
-                        </Button>
+                        <p>{data.delivery.message} Draft tetap tersimpan dan dapat dilengkapi.</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void run()}
+                          >
+                            Periksa kembali sisa tagihan
+                          </Button>
+                          {(invoice.sourceBatch || onInvoice) && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                navigate(() => {
+                                  if (invoice.sourceBatch)
+                                    router.push(
+                                      `${invoiceBatchPath(invoice.sourceBatch.batchId)}?row=${encodeURIComponent(invoice.sourceBatch.rowId)}`,
+                                    );
+                                  else onInvoice?.(draft.invoiceId);
+                                })
+                              }
+                            >
+                              <FileText data-icon="inline-start" /> Lihat Faktur Penjualan
+                            </Button>
+                          )}
+                        </div>
                       </AlertDescription>
                     </Alert>
                   )}

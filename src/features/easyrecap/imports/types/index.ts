@@ -67,6 +67,8 @@ export type Candidate = {
 };
 
 export type Row = {
+  canSyncAccurate?: boolean;
+  accurateSync?: AccurateInvoiceCheck | null;
   exceptionReview?: { errors: string[]; allowed: boolean; blockers: string[]; accepted: boolean };
   syncError?: string | null;
   delivery?: { status: string; targetId: string | null; targetNumber: string | null } | null;
@@ -77,6 +79,16 @@ export type Row = {
   status: string;
   errors: string[];
   syncStatus: string | null;
+};
+
+export type AccurateInvoiceCheck = {
+  status: 'MATCHED' | 'MISSING' | 'RELINK_REQUIRED' | 'DIFFERENT' | 'HELD' | 'ERROR';
+  message: string;
+  version: number;
+  checkedAt: string;
+  targetId: string | null;
+  canRelink: boolean;
+  canResubmit: boolean;
 };
 
 export type Batch = {

@@ -140,7 +140,12 @@ export type ReceiptDetail = {
   };
   draft: ReceiptDraft;
   receiptNumber: string | null;
-  invoice: { number: string; customer: string; total: number };
+  invoice: {
+    number: string;
+    customer: string;
+    total: number;
+    sourceBatch?: { batchId: string; rowId: string } | null;
+  };
   source: {
     key?: string;
     receiptNumber: string | null;
