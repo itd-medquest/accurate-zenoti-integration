@@ -49,5 +49,5 @@ export function useDashboard({
   return { dashboard, setDashboard, loaded: !!dashboard, load, busy };
 }
 
-// Pending invoices may still be drafts; only an executing job warrants polling.
-const processing = (data: Dashboard) => data.summary.processing > 0;
+// Saved queue state warrants polling; unsubmitted drafts alone do not.
+const processing = (data: Dashboard) => data.hasActiveWork ?? data.summary.processing > 0;

@@ -80,6 +80,21 @@ export function removeBatch(deleteTargetId: string, input: { version: number }) 
   });
 }
 
+export function removeInvoiceSimulation(
+  batchId: string,
+  rowId: string,
+  version: number,
+  token: string,
+) {
+  return api<{ ok: boolean }>(
+    `/imports/${encodeURIComponent(batchId)}/rows/${encodeURIComponent(rowId)}/simulation`,
+    {
+      method: 'DELETE',
+      body: JSON.stringify({ version, token }),
+    },
+  );
+}
+
 export function removeItem(
   batchId: string,
   detailId: string,

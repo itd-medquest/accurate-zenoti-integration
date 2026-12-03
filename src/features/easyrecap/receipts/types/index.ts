@@ -65,6 +65,7 @@ export type ReceiptDraft = {
   attemptedAt: string | null;
 };
 export type ReceiptRow = {
+  simulationDeletion?: { allowed: boolean; token: string | null } | null;
   mode?: 'simulation' | 'live';
   settlement?: {
     gross: number;

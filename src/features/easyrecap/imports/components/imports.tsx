@@ -2,6 +2,7 @@
 import { EmptyState, Loading, Modal, StatusBadge } from '@/components/ui';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useInvoiceSync } from '../hooks/use-invoice-sync';
+import { DeleteSimulationButton } from '../../components/delete-simulation-button';
 import {
   InvoiceSyncActions,
   InvoiceSyncConfirmation,
@@ -51,6 +52,7 @@ import {
   getBatch,
   markReviewed,
   removeBatch,
+  removeInvoiceSimulation,
   removeFile,
   removeItem,
   reparseFile as reparseSourceFile,
@@ -1095,6 +1097,27 @@ export function ImportsView({
                             <TableCell>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <InvoiceSyncActions row={row} busy={busy} sync={invoiceSync} />
+                                {row.simulationDeletion?.allowed &&
+                                  row.simulationDeletion.token && (
+                                    <DeleteSimulationButton
+                                      invoice
+                                      label={row.candidate.number}
+                                      disabled={busy}
+                                      onDelete={async () => {
+                                        await removeInvoiceSimulation(
+                                          batch.id,
+                                          row.id,
+                                          batch.version,
+                                          row.simulationDeletion!.token!,
+                                        );
+                                        const next = await getBatch(batch.id);
+                                        setBatch(next);
+                                        invalidateHistory();
+                                        setNotice('Faktur simulasi dihapus.');
+                                        if (!next.rows.length) router.push(invoiceHistoryPath);
+                                      }}
+                                    />
+                                  )}
                                 <Button
                                   disabled={busy}
                                   className="icon-button inline-flex items-center justify-center mobile:min-w-8.5"

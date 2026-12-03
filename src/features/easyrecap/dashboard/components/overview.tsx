@@ -13,6 +13,7 @@ import {
 import { type Dashboard } from '@/features/easyrecap/dashboard/types';
 import { type Invoice } from '@/features/easyrecap/invoices/types';
 import { dateOnly, dateTime, money } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import type { View } from '@/types/navigation';
 import {
   ArrowRight,
@@ -45,14 +46,15 @@ export function Overview({
   canUpload: boolean;
 }) {
   const s = data.summary;
+  const healthEmpty = data.health?.completed === 0;
   const ringRate = Math.min(100, Math.max(0, Number.isFinite(data.rate) ? data.rate : 0));
   return (
     <>
-      <div className="stats-grid grid grid-cols-[repeat(4,_minmax(0,_1fr))] gap-4 mb-5.25 wide:gap-5.25 compact:gap-2.75 tablet:grid-cols-2 mobile:grid-cols-[repeat(2,_minmax(0,_1fr))] mobile:mb-4.25">
+      <div className="stats-grid grid grid-cols-[repeat(5,_minmax(0,_1fr))] gap-4 mb-5.25 wide:gap-5.25 compact:gap-2.75 tablet:grid-cols-2 mobile:grid-cols-[repeat(2,_minmax(0,_1fr))] mobile:mb-4.25">
         <StatCard
           label="Total invoice"
           value={s.total}
-          hint="Invoice unik dalam periode"
+          hint="Jumlah hasil seluruh invoices"
           kind="total"
         />
         <StatCard
@@ -62,9 +64,15 @@ export function Overview({
           kind="synced"
         />
         <StatCard
+          label="Menunggu"
+          value={s.pending}
+          hint="Menunggu review atau pengiriman"
+          kind="pending"
+        />
+        <StatCard
           label="Sedang diproses"
           value={s.processing}
-          hint={`${s.pending} invoice masih menunggu`}
+          hint="Pengiriman sedang berjalan"
           kind="processing"
         />
         <StatCard
@@ -79,7 +87,7 @@ export function Overview({
           <CardHeader className="panel-head flex items-center justify-between py-5 px-5.25 gap-3.75 wide:p-5.75 compact:py-4.5 compact:px-4.25">
             <div>
               <CardTitle>Aktivitas sinkronisasi</CardTitle>
-              <CardDescription>Distribusi invoice berdasarkan tanggal sumber</CardDescription>
+              <CardDescription>Faktur berdasarkan upload; penerimaan berdasarkan pembayaran</CardDescription>
             </div>
             <span className="small-tag inline-flex items-center text-[10px] border border-solid border-line rounded-[5px] py-1 px-2 text-muted-foreground whitespace-nowrap">
               Harian
@@ -89,7 +97,7 @@ export function Overview({
             <div className="chart-legend flex gap-4.75 py-0 px-5.5 text-[10px] text-muted-foreground">
               <span>
                 <i className="legend-dot inline-block w-1.5 h-1.5 rounded-full shrink-0 purple bg-primary" />
-                Total invoice
+                Total dokumen
               </span>
               <span>
                 <i className="legend-dot inline-block w-1.5 h-1.5 rounded-full shrink-0 green bg-[#48af91]" />
@@ -145,7 +153,7 @@ export function Overview({
                       isAnimationActive={false}
                       type="monotone"
                       dataKey="total"
-                      name="Total invoice"
+                      name="Total dokumen"
                       stroke="var(--chart-total)"
                       strokeWidth={2.5}
                       fill="url(#totalFill)"
@@ -167,7 +175,7 @@ export function Overview({
             </div>
             <div className="chart-foot flex items-center gap-1.75 mt-3.25 mr-5.25 mb-4 ml-5.25 text-[10px] text-muted-foreground mobile:text-[9px]">
               <ShieldCheck size={15} />
-              <span>Satu invoice dihitung satu kali, meskipun pernah di-retry.</span>
+              <span>Dokumen unik; retry dan tahap pembayaran tidak menambah jumlah.</span>
             </div>
           </CardContent>
         </Card>
@@ -175,16 +183,16 @@ export function Overview({
           <CardHeader className="panel-head flex items-center justify-between py-5 px-5.25 gap-3.75 wide:p-5.75 compact:py-4.5 compact:px-4.25">
             <div>
               <CardTitle>Kesehatan integrasi</CardTitle>
-              <CardDescription>Keberhasilan dalam periode terpilih</CardDescription>
+              <CardDescription>Hasil pengiriman aktual dalam periode terpilih</CardDescription>
             </div>
-            <span className="live-dot inline-block h-1.5 w-1.5 bg-[#53b696] rounded-full shadow-[0_0_0_3px_#53b69612] shrink-0" />
+            <span aria-hidden="true" className={cn('inline-block size-1.5 shrink-0 rounded-full', healthEmpty ? 'bg-muted-foreground' : data.health?.failed ? 'bg-warning-foreground' : 'bg-success-foreground')} />
           </CardHeader>
           <CardContent className="grid grid-cols-1 p-0 tablet:grid-cols-[140px_minmax(0,1fr)] tablet:items-center tablet:gap-5 tablet:px-5 tablet:pb-5 mobile:grid-cols-[112px_minmax(0,1fr)] mobile:gap-3 mobile:px-4">
             <div
               className="progress-ring relative mx-auto my-5 size-44 rounded-full p-3 chart-health-entrance tablet:my-0 tablet:size-32 tablet:p-2.5 mobile:size-28"
               style={{ '--ring-offset': 1 - ringRate / 100 } as React.CSSProperties}
               role="img"
-              aria-label={`Keberhasilan sinkronisasi ${data.rate}%`}
+              aria-label={healthEmpty ? 'Belum ada hasil pengiriman aktual' : `Keberhasilan sinkronisasi ${data.rate}%`}
             >
               <svg
                 className="health-ring-svg absolute inset-0 w-full h-full [transform:rotate(135deg)] overflow-visible"
@@ -215,10 +223,10 @@ export function Overview({
               </svg>
               <div>
                 <strong>
-                  {data.rate}
-                  <small>%</small>
+                  {healthEmpty ? '—' : data.rate}
+                  {!healthEmpty && <small>%</small>}
                 </strong>
-                <span>berhasil tersinkron</span>
+                <span>{healthEmpty ? 'belum ada hasil pengiriman' : 'berhasil tersinkron'}</span>
               </div>
             </div>
             <div className="health-breakdown flex min-w-0 flex-col gap-3 px-5 pb-5 tablet:p-0">
@@ -232,8 +240,14 @@ export function Overview({
               </span>
               <span>
                 <i className="legend-dot inline-block w-1.5 h-1.5 rounded-full shrink-0 orange bg-[#d9a365]" />
-                Butuh perhatian<strong>{s.failed}</strong>
+                {data.health ? 'Hasil kirim bermasalah' : 'Butuh perhatian'}<strong>{data.health?.failed ?? s.failed}</strong>
               </span>
+              {data.health && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {data.health.synced} berhasil dari {data.health.completed} hasil pengiriman aktual.
+                  {' '}Draft, antrean, proses berjalan, validasi sebelum kirim, dokumen lokal, dan simulasi tidak masuk persentase.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -286,7 +300,7 @@ export function Overview({
                         {money(i.total)}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={i.syncStatus} />
+                        <StatusBadge status={i.dashboardStatus === 'simulation' ? 'Simulasi' : i.dashboardStatus === 'failed' ? 'NEEDS_REVIEW' : i.syncStatus} />
                       </TableCell>
                       <TableCell className="muted text-muted-foreground small text-[11px]">
                         {dateTime(i.updatedAt)}

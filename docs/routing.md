@@ -18,7 +18,7 @@ Each workspace has its own URL prefix and feature directory. Navigation uses the
 | My Account            | /easyrecap/account                          | /command/account       |
 | Notifications         | /easyrecap/notifications                    | /command/notifications |
 
-The root URL redirects to /easyrecap/dashboard. Opening /easyrecap or /command redirects to that workspace's dashboard. Unknown pages return HTTP 404. Batch and receipt paths use internal record IDs, not invoice or receipt numbers.
+The root URL redirects to /login. This standalone shared authentication page redirects an existing signed-in session to /easyrecap/dashboard. Opening /easyrecap or /command redirects to that workspace's dashboard. Unknown pages return HTTP 404. Batch and receipt paths use internal record IDs, not invoice or receipt numbers.
 
 ## Code ownership
 
@@ -26,6 +26,7 @@ The root URL redirects to /easyrecap/dashboard. Opening /easyrecap or /command r
 - src/features/easyrecap/ contains the existing dashboard, imports, invoices, and receipts features. Its components directory composes feature views with shell callbacks.
 - src/features/command/ owns the existing Command placeholder and its route definitions.
 - Authentication, settings, audit, users, and notifications remain shared features. Their page wrappers reuse the existing implementations in each supported workspace.
+- src/app/login/page.tsx composes the shared LoginPage from src/features/auth/. It sits outside the workspace layout so the login screen has its own URL and does not mount workspace features.
 - src/components/common/app-shell.tsx owns the shared navigation, session boundary, mobile sidebar, theme, breadcrumb, notifications, and invoice detail modal.
 - Each workspace defines its paths in its own routes.ts. src/lib/workspace-navigation.ts provides shared URL resolution and page access checks; src/types/navigation.ts holds the navigation contracts.
 
@@ -35,11 +36,15 @@ The shell derives the active workspace and menu from the URL. Sidebar items use 
 
 The shared layout stays mounted during client navigation. Nested invoice and receipt layouts keep their existing history filters while opening a batch or receipt and returning to its history. A full browser refresh reconstructs the selected page and loads the record identified by its URL. Filters and unsaved forms remain local state; this change does not add draft persistence or serialize filters into URLs. Invoice/source preview dialogs remain dialogs within their existing pages.
 
-A signed-out visitor sees the existing login UI at the requested valid URL. Successful login opens that page if the user's role allows it. Super Admin-only pages remain Settings, Audit Log, and User Management. Invoice and receipt pages remain available to Super Admin and Finance. A disallowed direct URL redirects to the current workspace's dashboard before mounting its feature view. These client checks complement the existing backend authorization, which remains unchanged.
+A signed-out visitor is redirected to /login. For a direct link to a workspace page other than the default dashboard, the next query parameter retains that local destination, including its record ID, query parameters, and fragment. Refreshing the login page preserves this destination. Successful login opens that page if the user's role allows it; otherwise it opens that workspace's dashboard. Only recognized local workspace routes are accepted as destinations; external URLs, executable schemes, login loops, and unsupported nested paths are ignored.
+
+Logout opens /login without a return destination. Session expiry also opens /login, with the existing session-expired message and the current local destination for reauthentication. Authentication errors retain retry feedback. The login form, password reset, styling, animations, and backend session checks are unchanged.
+
+Super Admin-only pages remain Settings, Audit Log, and User Management. Invoice and receipt pages remain available to Super Admin and Finance. A disallowed direct URL redirects to the current workspace's dashboard before mounting its feature view. These client checks complement the existing backend authorization, which remains unchanged.
 
 ## Deployment and validation
 
-Build and serve the frontend through Next.js as before. Any reverse proxy must forward /easyrecap/* and /command/* to the frontend Next.js server, along with the existing root and framework asset routes. Keep backend /api routing unchanged. Do not rewrite workspace URLs to the root page; Next.js resolves their nested routes itself.
+Build and serve the frontend through Next.js as before. Any reverse proxy must forward /login, /easyrecap/* and /command/* to the frontend Next.js server, along with the existing root and framework asset routes. Keep backend /api routing unchanged. Do not rewrite workspace URLs to the root page; Next.js resolves their nested routes itself.
 
 This change requires no backend API changes, environment variables, MySQL schema updates, or migrations.
 
@@ -47,4 +52,5 @@ Regression coverage includes direct entry before login, refresh, browser Back/Fo
 
 ```powershell
 npx playwright test tests/e2e/workspace-routing.spec.ts
+npx playwright test tests/e2e/login-routing.spec.ts
 ```

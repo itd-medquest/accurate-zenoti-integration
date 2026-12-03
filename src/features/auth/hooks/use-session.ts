@@ -4,9 +4,9 @@ import type { Actor } from '@/types';
 import { useCallback, useEffect, useState } from 'react';
 import { getCurrentActor } from '../services/auth.service';
 
-export function useSession() {
+export function useSession({ autoCheck = true }: { autoCheck?: boolean } = {}) {
   const [actor, setActor] = useState<Actor | null>(null);
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(autoCheck);
   const [authError, setAuthError] = useState('');
   const checkAuth = useCallback(async () => {
     try {
@@ -24,7 +24,7 @@ export function useSession() {
     }
   }, []);
   useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+    if (autoCheck) void checkAuth();
+  }, [checkAuth, autoCheck]);
   return { actor, setActor, checking, authError, setAuthError, checkAuth };
 }

@@ -1,7 +1,7 @@
 'use client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
-import { ArrowUpRight, Check, CircleAlert, Clock3, FileCheck2 } from 'lucide-react';
+import { ArrowUpRight, Check, CircleAlert, Clock3, FileCheck2, Hourglass } from 'lucide-react';
 export function StatCard({
   label,
   value,
@@ -11,9 +11,9 @@ export function StatCard({
   label: string;
   value: number;
   hint: string;
-  kind: 'total' | 'synced' | 'processing' | 'failed';
+  kind: 'total' | 'synced' | 'processing' | 'failed' | 'pending';
 }) {
-  const Icon = { total: FileCheck2, synced: Check, processing: Clock3, failed: CircleAlert }[kind];
+  const Icon = { total: FileCheck2, synced: Check, processing: Clock3, failed: CircleAlert, pending: Hourglass }[kind];
   return (
     <Card
       tone={kind === 'total' ? 'brand' : kind === 'failed' ? 'highlight' : 'default'}
