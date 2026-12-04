@@ -67,6 +67,7 @@ export type Candidate = {
 };
 
 export type Row = {
+  simulationDeletion?: { allowed: boolean; token: string | null } | null;
   canSyncAccurate?: boolean;
   accurateSync?: AccurateInvoiceCheck | null;
   exceptionReview?: { errors: string[]; allowed: boolean; blockers: string[]; accepted: boolean };

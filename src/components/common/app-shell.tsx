@@ -10,9 +10,9 @@ import { Loading } from '@/components/ui';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Toast } from '@/components/ui/toast';
-import { Login } from '@/features/auth/components/login';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/services/auth.service';
+import { LOGIN_PATH, loginPath } from '@/features/auth/utils/login-navigation';
 import { useDashboard } from '@/features/easyrecap/dashboard/hooks/use-dashboard';
 import { useJakartaClock } from '@/features/easyrecap/dashboard/hooks/use-jakarta-clock';
 import { greetingAt } from '@/features/easyrecap/dashboard/utils/greeting';
@@ -100,7 +100,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = workspaceLocation(pathname);
   const activeModule = location?.module ?? 'recap';
   const view = location?.view ?? 'dashboard';
-  const { actor, setActor, checking, authError, setAuthError, checkAuth } = useSession();
+  const { actor, setActor, checking } = useSession();
+  const leavingSession = useRef(false);
   const [mobile, setMobile] = useState(false);
   const { collapsed, toggle: toggleSidebar, mainRef } = useWorkspaceSidebar();
   const closeMobile = useCallback(() => setMobile(false), []);
@@ -128,6 +129,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const operate = admin || actor?.role === 'finance';
   const allowed = !!location && !!actor && canAccessView(actor, view);
   useEffect(() => {
+    if (!checking && !actor && !leavingSession.current)
+      router.replace(
+        loginPath(window.location.pathname + window.location.search + window.location.hash),
+      );
+  }, [actor, checking, pathname, router]);
+  useEffect(() => {
     if (actor && !allowed) router.replace(workspacePath(activeModule, 'dashboard'));
   }, [actor, allowed, activeModule, router]);
   useEffect(() => {
@@ -138,15 +145,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
   useEffect(() => {
     const expire = () => {
+      if (leavingSession.current) return;
+      leavingSession.current = true;
       setActor(null);
       setDetail(null);
       setDashboard(null);
-      router.replace(workspacePath('recap', 'dashboard'));
-      setAuthError('Sesi Anda berakhir atau akses berubah. Silakan masuk kembali.');
+      router.replace(
+        loginPath(
+          window.location.pathname + window.location.search + window.location.hash,
+          'session-expired',
+        ),
+      );
     };
     window.addEventListener('imp:session-expired', expire);
     return () => window.removeEventListener('imp:session-expired', expire);
-  }, []);
+  }, [router, setActor, setDashboard]);
   useEffect(() => {
     if (!actor) return;
     listBranches()
@@ -191,13 +204,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     try {
       const result = await signOut();
       if (result.error) throw new Error('Gagal keluar.');
+      leavingSession.current = true;
       setActor(null);
       setDashboard(null);
       setDetail(null);
-      router.replace(workspacePath('recap', 'dashboard'));
+      router.replace(LOGIN_PATH);
       setMobile(false);
       setError('');
-      setAuthError('');
       setToast({ text: 'Anda telah keluar.', error: false });
     } catch (error) {
       setToast({ text: error instanceof Error ? error.message : 'Gagal keluar.', error: true });
@@ -214,29 +227,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (detail?.id === id) setDetail(await getInvoice(id));
     }, 'Invoice masuk antrean. Status akan diperbarui otomatis.');
   }
-  if (checking || (actor && !allowed))
+  if (checking || !actor || !allowed)
     return (
       <div className="boot min-h-screen flex flex-col items-center justify-center">
         <BrandLogo />
         <Loading />
       </div>
-    );
-  if (!actor)
-    return (
-      <>
-        {authError && (
-          <div
-            className="connection-error py-3 px-5 bg-destructive/10 text-warning-foreground text-[12px] fixed top-0 left-0 right-0 z-100 text-center mobile:text-[10px] mobile:py-2.25 mobile:px-3.5"
-            role="alert"
-          >
-            {authError}{' '}
-            <Button onClick={checkAuth} variant="ghost">
-              Coba lagi
-            </Button>
-          </div>
-        )}
-        <Login onSuccess={checkAuth} />
-      </>
     );
   const nav: {
     id: View;

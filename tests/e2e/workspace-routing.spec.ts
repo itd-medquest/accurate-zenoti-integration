@@ -86,6 +86,8 @@ test('a direct batch URL shows login, opens the intended batch after login, and 
 }) => {
   const f = await workspaceRoutingApi(page, { signedIn: false, role: 'finance' });
   await page.goto('/easyrecap/faktur-penjualan/route-batch');
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await page.reload();
   await expect(page.getByRole('form', { name: 'Masuk ke intgrte', exact: true })).toBeVisible();
   expect(f.reads).not.toContain('/imports/route-batch');
   await page.getByLabel('Email', { exact: true }).fill('routing@example.test');

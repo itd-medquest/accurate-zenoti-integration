@@ -114,7 +114,7 @@ for (const dark of [false, true]) {
     await expect(tooltip).toBeVisible();
     await expect(tooltip).toHaveCount(1);
     await expect(tooltip).toContainText('Nov 2026');
-    await expect(tooltip).toContainText('Total invoice');
+    await expect(tooltip).toContainText('Total dokumen');
     await expect(tooltip).toContainText('Tersinkron');
     await info.attach('chart-hover', {
       body: await chart.screenshot({

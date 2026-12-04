@@ -44,6 +44,12 @@ export function prepareReceipt(invoiceId: string, sourceKey: string) {
     body: JSON.stringify({ invoiceId, sourceKey }),
   });
 }
+export function removeReceiptSimulation(invoiceId: string, token: string) {
+  return api<{ ok: boolean }>(`/receipts/simulations/${encodeURIComponent(invoiceId)}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ token }),
+  });
+}
 export const getReceipt = (id: string, signal?: AbortSignal) =>
   api<ReceiptDetail>(`/receipts/${encodeURIComponent(id)}`, { signal });
 export function saveReceipt(

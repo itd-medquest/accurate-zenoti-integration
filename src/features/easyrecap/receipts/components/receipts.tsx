@@ -43,7 +43,8 @@ import {
 import { dateOnly, money } from '@/lib/format';
 import type { Branch } from '@/types';
 import { useReceiptOverview } from '../hooks/use-receipt-overview';
-import { prepareReceipt } from '../services/receipts.service';
+import { prepareReceipt, removeReceiptSimulation } from '../services/receipts.service';
+import { DeleteSimulationButton } from '../../components/delete-simulation-button';
 import {
   sourceMethodLabels,
   methodLabels,
@@ -419,21 +420,39 @@ export function ReceiptsView({
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={
-                          !!opening || busy || (!row.draft && row.status === 'NEEDS_REVIEW')
-                        }
-                        onClick={() => void open(row)}
-                      >
-                        {opening === row.sourceKey
-                          ? 'Membuka…'
-                          : row.status === 'TO_REVIEW'
-                            ? 'Review'
-                            : 'Buka'}
-                        <ArrowRight data-icon="inline-end" />
-                      </Button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={
+                            !!opening || busy || (!row.draft && row.status === 'NEEDS_REVIEW')
+                          }
+                          onClick={() => void open(row)}
+                        >
+                          {opening === row.sourceKey
+                            ? 'Membuka…'
+                            : row.status === 'TO_REVIEW'
+                              ? 'Review'
+                              : 'Buka'}
+                          <ArrowRight data-icon="inline-end" />
+                        </Button>
+                        {row.mode === 'simulation' &&
+                          row.simulationDeletion?.allowed &&
+                          row.simulationDeletion.token && (
+                            <DeleteSimulationButton
+                              label={row.invoiceNumber}
+                              disabled={!!opening || busy}
+                              onDelete={async () => {
+                                await removeReceiptSimulation(
+                                  row.invoiceId,
+                                  row.simulationDeletion!.token!,
+                                );
+                                setActionError('');
+                                await load();
+                              }}
+                            />
+                          )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
