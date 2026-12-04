@@ -4,7 +4,7 @@ import { usePolledResource } from '@/hooks/use-polled-resource';
 import { getReceiptOverview } from '../services/receipts.service';
 import type { ReceiptFilters, ReceiptOverview } from '../types';
 
-export function useReceiptOverview(filters: ReceiptFilters, enabled = true) {
+export function useReceiptOverview(filters: ReceiptFilters, enabled = true, revision = 0) {
   const fetcher = useCallback(
     (signal: AbortSignal) => getReceiptOverview(filters, signal),
     [filters],
@@ -13,6 +13,7 @@ export function useReceiptOverview(filters: ReceiptFilters, enabled = true) {
     fetcher,
     shouldPoll: processing,
     enabled,
+    revision,
     fallback: 'Penerimaan gagal dimuat.',
   });
 }

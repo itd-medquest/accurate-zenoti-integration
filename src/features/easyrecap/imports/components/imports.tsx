@@ -2,6 +2,7 @@
 import { EmptyState, Loading, Modal, StatusBadge } from '@/components/ui';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useInvoiceSync } from '../hooks/use-invoice-sync';
+import { InvoiceRecoveryNotice } from './invoice-recovery-notice';
 import { DeleteSimulationButton } from '../../components/delete-simulation-button';
 import {
   InvoiceSyncActions,
@@ -324,6 +325,12 @@ export function ImportsView({
     setError('');
     setDetailId(row.id);
   }
+  const openRecoveryReview = searchParams.get('review') === '1';
+  useEffect(() => {
+    if (openRecoveryReview && batch?.recovery?.status === 'DRAFT' && batch.rows[0]) {
+      openDetail(batch.rows[0]);
+    }
+  }, [batch?.id, openRecoveryReview]);
   async function saveInspection() {
     if (!batch || !detail) return;
     if (batch.status !== 'PREVIEW') {
@@ -799,6 +806,7 @@ export function ImportsView({
             </Card>
           ) : (
             <>
+              <InvoiceRecoveryNotice batch={batch} busy={busy} />
               <Card
                 className="panel upload-results-panel overflow-hidden mb-4.5"
                 aria-label="File berhasil diunggah"
@@ -1558,6 +1566,17 @@ export function ImportsView({
                       )}
                     </div>
                   </div>
+                  {batch.status === 'SUBMITTED' &&
+                    (detail.canSyncAccurate || detail.accurateSync || detail.recoveryBatchId) && (
+                      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                        {detail.accurateSync ? (
+                          <InvoiceSyncStatus row={detail} />
+                        ) : (
+                          <StatusBadge status={detail.syncStatus ?? 'NEEDS_REVIEW'} />
+                        )}
+                        <InvoiceSyncActions row={detail} busy={busy} sync={invoiceSync} />
+                      </div>
+                    )}
                   {error && (
                     <Alert
                       className="alert flex gap-2.5 items-start py-3.5 px-4 mb-5 warning"

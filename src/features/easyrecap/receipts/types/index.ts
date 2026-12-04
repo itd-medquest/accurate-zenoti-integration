@@ -1,6 +1,18 @@
 export type ReceiptBank = 'BCA' | 'BNI';
 export type ReceiptMethod = 'CREDIT_CARD' | 'DEBIT_CARD' | 'QRIS' | 'BANK_TRANSFER';
 export type ReceiptAmountMode = 'FULL' | 'NET' | 'GROSS';
+export type ReceiptSyncTarget = { id: string; version: number; number: string };
+export type ReceiptAccurateCheck = {
+  receiptId: string;
+  receiptVersion: number;
+  status: 'MATCHED' | 'MISSING' | 'RELINK_REQUIRED' | 'DIFFERENT' | 'ERROR';
+  message: string;
+  version: number;
+  checkedAt: string;
+  targetId: string | null;
+  canEdit: boolean;
+  canRelink: boolean;
+};
 export type ReceiptStatus =
   'TO_REVIEW' | 'DRAFT' | 'QUEUED' | 'SENDING' | 'SUCCEEDED' | 'PARTIAL' | 'NEEDS_REVIEW';
 export type ReceiptStatusFilter = ReceiptStatus | 'PROCESSING';
@@ -65,6 +77,8 @@ export type ReceiptDraft = {
   attemptedAt: string | null;
 };
 export type ReceiptRow = {
+  syncTargets?: ReceiptSyncTarget[];
+  accurateSync?: ReceiptAccurateCheck | null;
   simulationDeletion?: { allowed: boolean; token: string | null } | null;
   mode?: 'simulation' | 'live';
   settlement?: {
@@ -104,6 +118,8 @@ export type ReceiptOverview = {
   };
 };
 export type ReceiptDetail = {
+  accurateSync?: ReceiptAccurateCheck | null;
+  canSyncAccurate?: boolean;
   settlement?: {
     available: number;
     settled: number;
@@ -121,6 +137,7 @@ export type ReceiptDetail = {
       receiptId: string | null;
     }[];
     history: {
+      accurateSync?: ReceiptAccurateCheck | null;
       id: string;
       number: string;
       gross: number;

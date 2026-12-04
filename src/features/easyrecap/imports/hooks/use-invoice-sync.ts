@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { invoiceBatchPath } from '../../routes';
 import type { Batch, Row } from '../types';
 import { checkAccurateInvoice, resolveAccurateInvoice } from '../services/invoice-sync.service';
 import { getBatch } from '../services/imports.service';
@@ -16,15 +18,17 @@ export function useInvoiceSync({
   onUpdated: (batch: Batch) => void;
   onError: (message: string) => void;
 }) {
+  const router = useRouter();
   const [progress, setProgress] = useState<{
     done: number;
     total: number;
     stopping: boolean;
   } | null>(null);
   const [summary, setSummary] = useState('');
-  const [selection, setSelection] = useState<{ row: Row; action: 'relink' | 'resubmit' } | null>(
-    null,
-  );
+  const [selection, setSelection] = useState<{
+    row: Row;
+    action: 'relink' | 'resubmit' | 'edit';
+  } | null>(null);
   const [dialogError, setDialogError] = useState('');
   const running = useRef(false);
   const stop = useRef(false);
@@ -97,7 +101,7 @@ export function useInvoiceSync({
     }
   }
 
-  function choose(row: Row, action: 'relink' | 'resubmit') {
+  function choose(row: Row, action: 'relink' | 'resubmit' | 'edit') {
     if (running.current) return;
     focusTarget.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -113,12 +117,17 @@ export function useInvoiceSync({
     setDialogError('');
     onError('');
     try {
-      await resolveAccurateInvoice(batch.id, selection.row.id, {
+      const result = await resolveAccurateInvoice(batch.id, selection.row.id, {
         version: batch.version,
         syncVersion: selection.row.accurateSync.version,
         action: selection.action,
         confirmed: true,
       });
+      if (result.recoveryBatchId && alive.current && activeBatch.current === batch.id) {
+        setSelection(null);
+        router.push(`${invoiceBatchPath(result.recoveryBatchId)}?review=1`);
+        return;
+      }
       const updated = await getBatch(batch.id);
       if (alive.current && activeBatch.current === batch.id) {
         onUpdated(updated);

@@ -20,12 +20,14 @@ export function DateRangePicker({
   onChange,
   id,
   heading = 'Periode',
+  disabled = false,
 }: {
   dateFrom: string;
   dateTo: string;
   onChange: (range: { dateFrom: string; dateTo: string }) => void;
   id?: string;
   heading?: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange>();
@@ -44,7 +46,7 @@ export function DateRangePicker({
 
   return (
     <Popover
-      open={open}
+      open={open && !disabled}
       onOpenChange={(next) => {
         if (next) setDraft(selected);
         setOpen(next);
@@ -53,6 +55,7 @@ export function DateRangePicker({
       <PopoverTrigger asChild>
         <Button
           id={id}
+          disabled={disabled}
           type="button"
           variant="outline"
           className="h-10.5 w-full min-w-0 justify-start px-3"

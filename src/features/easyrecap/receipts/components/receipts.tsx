@@ -32,6 +32,7 @@ import { ImportPagination } from '@/components/ui/pagination';
 import { SelectField, SelectFieldOption } from '@/components/ui/select-field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SummaryFilterCard } from '@/components/ui/summary-filter-card';
+import { Progress } from '@/components/ui/progress';
 import {
   Table,
   TableBody,
@@ -45,6 +46,8 @@ import type { Branch } from '@/types';
 import { useReceiptOverview } from '../hooks/use-receipt-overview';
 import { prepareReceipt, removeReceiptSimulation } from '../services/receipts.service';
 import { DeleteSimulationButton } from '../../components/delete-simulation-button';
+import { useReceiptSync } from '../hooks/use-receipt-sync';
+import { ReceiptSyncBadge, ReceiptSyncControls } from './receipt-sync-controls';
 import {
   sourceMethodLabels,
   methodLabels,
@@ -95,7 +98,13 @@ export function ReceiptsView({
   const [opening, setOpening] = useState('');
   const [paymentFocusId, setPaymentFocusId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
-  const { data, busy, error, load } = useReceiptOverview(filters, !selected);
+  const [syncRevision, setSyncRevision] = useState(0);
+  const { data, busy, error, load } = useReceiptOverview(filters, !selected, syncRevision);
+  const refreshAfterSync = async () => {
+    setSyncRevision((previous) => previous + 1);
+  };
+  const sync = useReceiptSync({ refresh: refreshAfterSync, onError: setActionError });
+  const syncing = sync.progress !== null;
   const initialLoading = !data && !error;
   const update = (patch: Partial<ReceiptFilters>) =>
     setFilters((previous) => ({ ...previous, ...patch, page: 1 }));
@@ -214,7 +223,7 @@ export function ReceiptsView({
             className={summaries.length > 5 ? '' : 'last:col-span-2 lg:last:col-span-1'}
             active={filters.status === status}
             loading={initialLoading}
-            disabled={!!opening}
+            disabled={!!opening || syncing}
             controls="sales-receipt-history"
             onSelect={() => update({ status: filters.status === status ? '' : status })}
           />
@@ -237,9 +246,14 @@ export function ReceiptsView({
                 Pengaturan akun
               </Button>
             )}
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void load()}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || syncing || !data}
+              onClick={() => void sync.check(undefined, filters)}
+            >
               <RefreshCw data-icon="inline-start" />
-              Muat ulang
+              Sync Accurate
             </Button>
           </div>
         </CardHeader>
@@ -253,6 +267,7 @@ export function ReceiptsView({
                 </InputGroupAddon>
                 <InputGroupInput
                   id="receipt-search"
+                  disabled={syncing}
                   maxLength={100}
                   placeholder="Faktur, penerimaan, customer, atau referensi"
                   value={filters.search}
@@ -264,6 +279,7 @@ export function ReceiptsView({
               <FieldLabel htmlFor="receipt-branch-filter">Perusahaan</FieldLabel>
               <SelectField
                 id="receipt-branch-filter"
+                disabled={syncing}
                 value={filters.branch}
                 onValueChange={(branch) => update({ branch })}
               >
@@ -279,6 +295,7 @@ export function ReceiptsView({
               <FieldLabel htmlFor="receipt-period-filter">Periode pembayaran</FieldLabel>
               <DateRangePicker
                 id="receipt-period-filter"
+                disabled={syncing}
                 heading="Periode pembayaran"
                 dateFrom={filters.from}
                 dateTo={filters.to}
@@ -289,6 +306,7 @@ export function ReceiptsView({
               <FieldLabel htmlFor="receipt-status-filter">Status penerimaan</FieldLabel>
               <SelectField
                 id="receipt-status-filter"
+                disabled={syncing}
                 value={filters.status}
                 onValueChange={(value) => {
                   if (value === '' || value in receiptFilterLabels)
@@ -308,6 +326,32 @@ export function ReceiptsView({
             Ringkasan mengikuti pencarian, perusahaan, dan periode. Filter status berlaku pada
             riwayat.
           </p>
+          {sync.progress && (
+            <div role="status" aria-live="polite" className="flex flex-col gap-3">
+              <p>
+                {sync.progress.total
+                  ? `Memeriksa ${sync.progress.done}/${sync.progress.total} penerimaan di Accurate…`
+                  : 'Menyiapkan pemeriksaan penerimaan…'}
+              </p>
+              <Progress
+                aria-label="Kemajuan Sync penerimaan"
+                value={sync.progress.total ? (sync.progress.done / sync.progress.total) * 100 : 0}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={sync.progress.stopping}
+                onClick={sync.cancel}
+              >
+                {sync.progress.stopping ? 'Menghentikan…' : 'Hentikan Sync'}
+              </Button>
+            </div>
+          )}
+          {sync.summary && (
+            <Alert role="status">
+              <AlertDescription>{sync.summary}</AlertDescription>
+            </Alert>
+          )}
           {(error || actionError) && (
             <Alert variant="destructive">
               <AlertDescription className="flex-col">
@@ -403,17 +447,28 @@ export function ReceiptsView({
                           : '—'}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={statusVariants[row.status]}>
-                        {row.mode === 'simulation' && row.status === 'SUCCEEDED'
-                          ? 'Simulasi selesai'
-                          : statusLabels[row.status]}
-                      </Badge>
+                      {row.accurateSync && row.status === 'NEEDS_REVIEW' ? (
+                        <ReceiptSyncBadge check={row.accurateSync} />
+                      ) : (
+                        <>
+                          <Badge variant={statusVariants[row.status]}>
+                            {row.mode === 'simulation' && row.status === 'SUCCEEDED'
+                              ? 'Simulasi selesai'
+                              : statusLabels[row.status]}
+                          </Badge>
+                          {row.accurateSync && (
+                            <div className="mt-2">
+                              <ReceiptSyncBadge check={row.accurateSync} />
+                            </div>
+                          )}
+                        </>
+                      )}
                       {row.mode === 'simulation' && (
                         <Badge variant="info" className="ml-2">
                           Simulasi
                         </Badge>
                       )}
-                      {row.error && (
+                      {row.error && row.error !== row.accurateSync?.message && (
                         <p className="mt-2 max-w-64 whitespace-normal text-xs text-destructive">
                           {row.error}
                         </p>
@@ -425,7 +480,10 @@ export function ReceiptsView({
                           variant="outline"
                           size="sm"
                           disabled={
-                            !!opening || busy || (!row.draft && row.status === 'NEEDS_REVIEW')
+                            !!opening ||
+                            busy ||
+                            syncing ||
+                            (!row.draft && row.status === 'NEEDS_REVIEW')
                           }
                           onClick={() => void open(row)}
                         >
@@ -436,12 +494,21 @@ export function ReceiptsView({
                               : 'Buka'}
                           <ArrowRight data-icon="inline-end" />
                         </Button>
+                        <ReceiptSyncControls
+                          label={row.draft?.number || row.invoiceNumber}
+                          check={row.accurateSync}
+                          canSync={!!row.syncTargets?.length}
+                          disabled={!!opening || busy || syncing}
+                          onSync={() => sync.check(row.syncTargets)}
+                          onUpdated={refreshAfterSync}
+                          onEdit={(draft) => router.push(receiptReviewPath(draft.id))}
+                        />
                         {row.mode === 'simulation' &&
                           row.simulationDeletion?.allowed &&
                           row.simulationDeletion.token && (
                             <DeleteSimulationButton
                               label={row.invoiceNumber}
-                              disabled={!!opening || busy}
+                              disabled={!!opening || busy || syncing}
                               onDelete={async () => {
                                 await removeReceiptSimulation(
                                   row.invoiceId,
@@ -502,7 +569,7 @@ export function ReceiptsView({
             total={data.total}
             pageSize={filters.pageSize}
             label="Riwayat penerimaan"
-            disabled={busy}
+            disabled={busy || syncing}
             onPage={(page) => setFilters((previous) => ({ ...previous, page }))}
             onPageSize={(pageSize) => update({ pageSize })}
           />

@@ -14,6 +14,7 @@ const variants = {
   OPEN: 'warning',
   PARTIAL: 'warning',
   DRAFT: 'secondary',
+  RECOVERY_DRAFT: 'secondary',
   PENDING: 'outline',
   UNPAID: 'outline',
 } as const;
