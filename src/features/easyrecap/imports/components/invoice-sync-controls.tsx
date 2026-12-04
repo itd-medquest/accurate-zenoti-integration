@@ -1,6 +1,8 @@
 'use client';
 
-import { RefreshCw, Link2, Send } from 'lucide-react';
+import { RefreshCw, Link2, PencilLine } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { invoiceBatchPath } from '../../routes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -52,6 +54,7 @@ export function InvoiceSyncStatus({ row }: { row: Row }) {
 }
 
 export function InvoiceSyncActions({ row, busy, sync }: { row: Row; busy: boolean; sync: Sync }) {
+  const router = useRouter();
   const number = row.candidate.sourceInvoiceNumber || row.candidate.number;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -85,9 +88,20 @@ export function InvoiceSyncActions({ row, busy, sync }: { row: Row; busy: boolea
           variant="outline"
           size="sm"
           disabled={busy}
-          onClick={() => sync.choose(row, 'resubmit')}
+          onClick={() => sync.choose(row, 'edit')}
         >
-          <Send data-icon="inline-start" /> Kirim ulang faktur
+          <PencilLine data-icon="inline-start" /> Edit & kirim ulang
+        </Button>
+      )}
+      {row.recoveryBatchId && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => router.push(`${invoiceBatchPath(row.recoveryBatchId!)}?review=1`)}
+        >
+          <PencilLine data-icon="inline-start" />
+          Lanjutkan draft pemulihan
         </Button>
       )}
     </div>
@@ -115,14 +129,14 @@ export function InvoiceSyncConfirmation({ sync, busy }: { sync: Sync; busy: bool
       >
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {relink ? 'Hubungkan ulang faktur Accurate?' : 'Kirim ulang faktur ke Accurate?'}
+            {relink ? 'Hubungkan ulang faktur Accurate?' : 'Buka draft pemulihan faktur?'}
           </AlertDialogTitle>
           <AlertDialogDescription>
             Faktur {selection?.row.candidate.sourceInvoiceNumber || selection?.row.candidate.number}
             .{' '}
             {relink
               ? 'Data faktur yang ditemukan sudah cocok. Referensi intgrte akan memakai ID baru tanpa mengubah isi faktur Accurate. Draft penerimaan tetap disimpan.'
-              : 'Pemeriksaan terakhir tidak menemukan faktur di Accurate. Konfirmasi akan membuat satu pengiriman baru setelah pengecekan ulang. Riwayat pengiriman sebelumnya tetap disimpan.'}
+              : 'Pemeriksaan terakhir tidak menemukan faktur di Accurate. Konfirmasi akan membuka draft terpisah agar detail dapat diedit dan diperiksa sebelum dikirim ulang. Batch lama dan riwayat pengiriman tetap disimpan.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {sync.dialogError && (
@@ -133,7 +147,7 @@ export function InvoiceSyncConfirmation({ sync, busy }: { sync: Sync; busy: bool
         <AlertDialogFooter className="sm:grid sm:grid-cols-2">
           <AlertDialogCancel disabled={busy}>Batal</AlertDialogCancel>
           <Button type="button" disabled={busy} onClick={() => void sync.resolve()}>
-            {busy ? 'Memproses…' : relink ? 'Hubungkan ulang' : 'Kirim ulang faktur'}
+            {busy ? 'Memproses…' : relink ? 'Hubungkan ulang' : 'Buka draft untuk diedit'}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

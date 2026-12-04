@@ -67,6 +67,8 @@ import { settlementAmounts } from '../lib/settlement';
 import { formatReceiptRate, parseReceiptRate } from '../lib/rates';
 import { ReceiptPaymentSelect, ReceiptSettlementHistory } from './receipt-settlement';
 import { ReceiptNumberDialog } from './receipt-number-dialog';
+import { ReceiptSyncControls } from './receipt-sync-controls';
+import { checkAccurateReceipt } from '../services/receipt-sync.service';
 import {
   getReceipt,
   saveReceipt,
@@ -233,25 +235,45 @@ function Form({
           <ArrowLeft data-icon="inline-start" />
           Kembali ke riwayat
         </Button>
-        <Badge
-          variant={
-            partiallySettled
-              ? 'warning'
-              : draft.status === 'SUCCEEDED'
-                ? 'success'
-                : draft.status === 'NEEDS_REVIEW'
-                  ? 'destructive'
-                  : ['QUEUED', 'SENDING'].includes(draft.status)
-                    ? 'warning'
-                    : 'secondary'
-          }
-        >
-          {partiallySettled
-            ? statusLabels.PARTIAL
-            : simulation && draft.status === 'SUCCEEDED'
-              ? 'Simulasi selesai'
-              : statusLabels[draft.status]}
-        </Badge>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Badge
+            variant={
+              partiallySettled
+                ? 'warning'
+                : draft.status === 'SUCCEEDED'
+                  ? 'success'
+                  : draft.status === 'NEEDS_REVIEW'
+                    ? 'destructive'
+                    : ['QUEUED', 'SENDING'].includes(draft.status)
+                      ? 'warning'
+                      : 'secondary'
+            }
+          >
+            {partiallySettled
+              ? statusLabels.PARTIAL
+              : simulation && draft.status === 'SUCCEEDED'
+                ? 'Simulasi selesai'
+                : statusLabels[draft.status]}
+          </Badge>
+          {!simulation && (data.canSyncAccurate || data.accurateSync) && (
+            <ReceiptSyncControls
+              label={draft.number}
+              check={data.accurateSync}
+              canSync={!!data.canSyncAccurate}
+              disabled={busy || dirty}
+              onSync={() =>
+                run(() =>
+                  checkAccurateReceipt({
+                    id: draft.id,
+                    version: draft.version,
+                    number: draft.number,
+                  }),
+                )
+              }
+              onUpdated={refresh}
+            />
+          )}
+        </div>
       </div>
       {simulation && (
         <Alert variant="info">
@@ -266,6 +288,25 @@ function Form({
         <Alert variant="destructive">
           <AlertDescription>
             {data.validation.message} Data tersimpan ditampilkan untuk pemeriksaan.
+            {invoice.sourceBatch && (
+              <div className="mt-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    navigate(() =>
+                      router.push(
+                        `${invoiceBatchPath(invoice.sourceBatch!.batchId)}?row=${encodeURIComponent(invoice.sourceBatch!.rowId)}`,
+                      ),
+                    )
+                  }
+                >
+                  <FileText data-icon="inline-start" />
+                  Lihat Faktur Penjualan
+                </Button>
+              </div>
+            )}
           </AlertDescription>
         </Alert>
       )}

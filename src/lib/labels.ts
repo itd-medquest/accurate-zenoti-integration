@@ -19,4 +19,5 @@ export const statusLabels: Record<string, string> = {
   PARTIAL: 'Dibayar sebagian',
   UNPAID: 'Belum dibayar',
   DRAFT: 'Draft',
+  RECOVERY_DRAFT: 'Draft pemulihan',
 };

@@ -67,6 +67,7 @@ export type Candidate = {
 };
 
 export type Row = {
+  recoveryBatchId?: string | null;
   simulationDeletion?: { allowed: boolean; token: string | null } | null;
   canSyncAccurate?: boolean;
   accurateSync?: AccurateInvoiceCheck | null;
@@ -93,6 +94,7 @@ export type AccurateInvoiceCheck = {
 };
 
 export type Batch = {
+  recovery?: { invoiceId: string; originBatchId: string; status: string } | null;
   accurateDestination?: AccurateDestination;
   id: string;
   branchId: string;

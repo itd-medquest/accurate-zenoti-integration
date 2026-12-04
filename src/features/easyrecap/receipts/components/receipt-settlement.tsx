@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select';
 import { money, dateOnly } from '@/lib/format';
 import { sourceMethodLabels, statusLabels, type ReceiptDetail } from '../types';
+import { ReceiptSyncBadge } from './receipt-sync-controls';
 
 export function ReceiptPaymentSelect({
   data,
@@ -98,7 +99,7 @@ export function ReceiptSettlementHistory({
   const settlement = data.settlement;
   if (
     !settlement ||
-    !settlement.history.some((row) => row.status === 'SUCCEEDED') ||
+    !settlement.history.some((row) => row.status === 'SUCCEEDED' || row.accurateSync) ||
     (settlement.history.length === 1 &&
       settlement.remaining === 0 &&
       settlement.payments.length === 1)
@@ -120,17 +121,21 @@ export function ReceiptSettlementHistory({
           <div key={row.id} className="space-y-2 rounded-lg border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 break-all font-medium">{row.number || 'Nomor belum diisi'}</p>
-              <Badge
-                variant={
-                  row.status === 'SUCCEEDED'
-                    ? 'success'
-                    : row.status === 'NEEDS_REVIEW'
-                      ? 'destructive'
-                      : 'secondary'
-                }
-              >
-                {statusLabels[row.status]}
-              </Badge>
+              {row.accurateSync ? (
+                <ReceiptSyncBadge check={row.accurateSync} />
+              ) : (
+                <Badge
+                  variant={
+                    row.status === 'SUCCEEDED'
+                      ? 'success'
+                      : row.status === 'NEEDS_REVIEW'
+                        ? 'destructive'
+                        : 'secondary'
+                  }
+                >
+                  {statusLabels[row.status]}
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-muted-foreground">
               {dateOnly(row.paymentDate)} · Pelunasan {money(row.gross)} · Fee {money(row.fee)} ·

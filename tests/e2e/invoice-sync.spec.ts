@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { workspaceRoutingApi } from '../helpers/workspace-routing-api';
-import type { AccurateInvoiceCheck } from '../../src/features/easyrecap/imports/types';
+import type { AccurateInvoiceCheck, Batch } from '../../src/features/easyrecap/imports/types';
 
 type Status = AccurateInvoiceCheck['status'];
 async function fixture(page: Page, statuses: Status[] = ['RELINK_REQUIRED']) {
@@ -41,11 +41,27 @@ async function fixture(page: Page, statuses: Status[] = ['RELINK_REQUIRED']) {
       'Faktur penjualan belum ditemukan pada referensi Accurate yang tersimpan. Buka Faktur Penjualan dan lakukan Sync, lalu periksa kembali sisa tagihan.',
   };
   const calls: string[] = [];
+  const cancellations: string[] = [];
   let failResolve = false;
   let pause: Promise<void> | null = null;
   let resume: (() => void) | undefined;
+  let recovery: Batch | null = null;
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api/, '');
+    if (path === '/imports/recovery-batch' && recovery) {
+      if (route.request().method() === 'DELETE') {
+        expect(route.request().postDataJSON()).toEqual({ version: 1 });
+        cancellations.push(path);
+        for (const row of f.batch.rows) {
+          row.canSyncAccurate = true;
+          row.syncStatus = 'SYNCED';
+          row.recoveryBatchId = null;
+        }
+        recovery = null;
+        return route.fulfill({ json: {} });
+      }
+      return route.fulfill({ json: recovery });
+    }
     if (path === '/accurate/status')
       return route.fulfill({
         json: {
@@ -87,10 +103,31 @@ async function fixture(page: Page, statuses: Status[] = ['RELINK_REQUIRED']) {
         f.detail.balance = { outstanding: 100000, checkedAt: '2026-11-26T09:00:00Z' };
         f.detail.delivery = { enabled: true, message: '' };
       } else {
-        expect(input.action).toBe('resubmit');
+        expect(input.action).toBe('edit');
         row.canSyncAccurate = false;
-        row.syncStatus = 'PROCESSING';
-        row.accurateSync = null;
+        row.syncStatus = 'RECOVERY_DRAFT';
+        row.recoveryBatchId = 'recovery-batch';
+        recovery = {
+          ...structuredClone(f.batch),
+          id: 'recovery-batch',
+          status: 'PREVIEW',
+          version: 1,
+          recovery: { invoiceId: row.invoiceId!, originBatchId: f.batch.id, status: 'DRAFT' },
+          rows: [
+            {
+              ...structuredClone(row),
+              id: 'recovery-row',
+              status: 'REVIEW',
+              invoiceId: null,
+              syncStatus: null,
+              delivery: null,
+              accurateSync: null,
+              canSyncAccurate: false,
+              recoveryBatchId: null,
+            },
+          ],
+        };
+        return route.fulfill({ json: { recoveryBatchId: 'recovery-batch' } });
       }
       return route.fulfill({ json: {} });
     }
@@ -121,6 +158,7 @@ async function fixture(page: Page, statuses: Status[] = ['RELINK_REQUIRED']) {
   return {
     ...f,
     calls,
+    cancellations,
     fail: (value: boolean) => {
       failResolve = value;
     },
@@ -136,7 +174,75 @@ async function fixture(page: Page, statuses: Status[] = ['RELINK_REQUIRED']) {
   };
 }
 
+test('invoice recovery can be cancelled with confirmation and returns to the original batch', async ({
+  page,
+}) => {
+  const f = await fixture(page, ['MISSING']);
+  await page.goto('/easyrecap/faktur-penjualan/route-batch');
+  const row = page.locator('#invoice-row-row-0');
+  await row.getByRole('button', { name: 'Sync Accurate INV-SYNC-0', exact: true }).click();
+  await row.getByRole('button', { name: 'Edit & kirim ulang', exact: true }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Buka draft untuk diedit', exact: true })
+    .click();
+  await expect(page).toHaveURL(/faktur-penjualan\/recovery-batch\?review=1$/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Tutup', exact: true }).click();
+  await page.getByRole('button', { name: 'Batalkan draft pemulihan', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Batalkan draft pemulihan faktur?' });
+  await expect(dialog).toContainText('Dokumen sumber dan riwayat perubahan tetap disimpan');
+  await dialog.getByRole('button', { name: 'Kembali', exact: true }).click();
+  expect(f.cancellations).toEqual([]);
+  await page.getByRole('button', { name: 'Batalkan draft pemulihan', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Batalkan pemulihan', exact: true }).click();
+  await expect(page).toHaveURL(/faktur-penjualan\/route-batch$/);
+  await expect(
+    row.getByRole('button', { name: 'Sync Accurate INV-SYNC-0', exact: true }),
+  ).toBeEnabled();
+  expect(f.cancellations).toEqual(['/imports/recovery-batch']);
+  expect(f.writes.some((path) => /submit|sync$/.test(path))).toBe(false);
+  expect(f.errors).toEqual([]);
+});
+
 for (const mobile of [false, true]) {
+  for (const status of ['SYNCED', 'NEEDS_REVIEW'] as const) {
+    test(`invoice detail opens editable recovery directly for ${status} (${mobile ? 'mobile' : 'desktop'})`, async ({
+      page,
+    }) => {
+      if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+      const f = await fixture(page, ['MISSING']);
+      const row = f.batch.rows[0];
+      row.syncStatus = status;
+      if (status === 'NEEDS_REVIEW') row.delivery = { status, targetId: null, targetNumber: null };
+      await page.goto('/easyrecap/faktur-penjualan/route-batch');
+      await page.getByRole('button', { name: 'Periksa INV-SYNC-0', exact: true }).click();
+      const detail = page.getByRole('dialog');
+      await expect(
+        detail.getByRole('button', { name: 'Edit item Service Routing', exact: true }),
+      ).toHaveCount(0);
+      await detail.getByRole('button', { name: 'Sync Accurate INV-SYNC-0', exact: true }).click();
+      await detail.getByRole('button', { name: 'Edit & kirim ulang', exact: true }).click();
+      const confirm = page.getByRole('alertdialog');
+      await expect(confirm).toContainText('detail dapat diedit');
+      await confirm.getByRole('button', { name: 'Batal', exact: true }).click();
+      await expect(detail).toBeVisible();
+      expect(f.calls.filter((path) => path.endsWith('/resolve'))).toHaveLength(0);
+      await detail.getByRole('button', { name: 'Edit & kirim ulang', exact: true }).click();
+      await confirm.getByRole('button', { name: 'Buka draft untuk diedit', exact: true }).click();
+      await expect(page).toHaveURL(/faktur-penjualan\/recovery-batch\?review=1$/);
+      await expect(
+        detail.getByRole('combobox', { name: 'Status Invoices', exact: true }),
+      ).toBeEnabled();
+      await detail.getByRole('button', { name: 'Edit item Service Routing', exact: true }).click();
+      await expect(detail.getByRole('textbox', { name: 'Nama item', exact: true })).toBeEditable();
+      await page.screenshot({
+        path: `tmp/invoice-detail-recovery-${status}-${mobile ? 'mobile' : 'desktop'}.png`,
+      });
+      expect(f.errors).toEqual([]);
+      expect(f.writes.some((path) => /submit/.test(path))).toBe(false);
+    });
+  }
+
   test(`Sync per invoice confirms relinking, survives refresh and restores receipt review ${mobile ? 'mobile' : 'desktop'}`, async ({
     page,
   }) => {
@@ -215,7 +321,7 @@ for (const mobile of [false, true]) {
       'warning',
     );
     await expect(
-      page.locator('#invoice-row-row-4').getByRole('button', { name: 'Kirim ulang faktur' }),
+      page.locator('#invoice-row-row-4').getByRole('button', { name: 'Edit & kirim ulang' }),
     ).toHaveCount(0);
     await expect(
       page.locator('#invoice-row-row-5').getByRole('button', { name: 'Hubungkan ulang' }),
@@ -229,13 +335,18 @@ for (const mobile of [false, true]) {
       fullPage: true,
     });
     const row = page.locator('#invoice-row-row-1');
-    await row.getByRole('button', { name: 'Kirim ulang faktur', exact: true }).click();
+    await row.getByRole('button', { name: 'Edit & kirim ulang', exact: true }).click();
     const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toContainText('Riwayat pengiriman sebelumnya tetap disimpan');
+    await expect(dialog).toContainText('detail dapat diedit dan diperiksa sebelum dikirim ulang');
     expect(f.calls).toHaveLength(6);
-    await dialog.getByRole('button', { name: 'Kirim ulang faktur', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Buka draft untuk diedit', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => f.calls.filter((path) => path.endsWith('/resolve')).length).toBe(1);
+    await expect(page).toHaveURL(/faktur-penjualan\/recovery-batch\?review=1$/);
+    await expect(page.getByText(/Draft pemulihan faktur\. Edit rincian/)).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit item Service Routing', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Nama item', exact: true })).toBeEditable();
     expect(f.errors).toEqual([]);
   });
 }

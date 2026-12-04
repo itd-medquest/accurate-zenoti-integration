@@ -15,7 +15,11 @@ export const resolveAccurateInvoice = (
   input: {
     version: number;
     syncVersion: number;
-    action: 'relink' | 'resubmit';
+    action: 'relink' | 'resubmit' | 'edit';
     confirmed: true;
   },
-) => api(path(batchId, rowId) + '/resolve', { method: 'POST', body: JSON.stringify(input) });
+) =>
+  api<{ recoveryBatchId?: string }>(path(batchId, rowId) + '/resolve', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
